@@ -30,7 +30,7 @@ mvn -B verify
 ## Estado
 
 - [x] Paso 1: esqueleto multi-módulo
-- [ ] Paso 2: dominio y pruebas unitarias
+- [x] Paso 2: dominio y pruebas unitarias
 - [ ] Paso 3: repositorio DynamoDB e integración con LocalStack
 - [ ] Paso 4: Terraform
 - [ ] Paso 5: pruebas de API
