@@ -21,17 +21,18 @@ Cliente ──► API Gateway (HTTP API) ──► Lambda (Java 21) ──► Dy
 - Docker (para LocalStack y Testcontainers)
 - Terraform 1.6+ (los pasos de infra)
 
-## Build
+## Build y pruebas
 
 ```bash
-mvn -B verify
+mvn -B test      # solo unitarias (rápido, sin Docker)
+mvn -B verify    # unitarias + integración (*IT) con LocalStack vía Testcontainers; requiere Docker
 ```
 
 ## Estado
 
 - [x] Paso 1: esqueleto multi-módulo
 - [x] Paso 2: dominio y pruebas unitarias
-- [ ] Paso 3: repositorio DynamoDB e integración con LocalStack
+- [x] Paso 3: repositorio DynamoDB e integración con LocalStack
 - [ ] Paso 4: Terraform
 - [ ] Paso 5: pruebas de API
 - [ ] Paso 6: CI con Allure

@@ -6,6 +6,7 @@ import com.amazonaws.services.lambda.runtime.events.APIGatewayV2HTTPEvent;
 import com.amazonaws.services.lambda.runtime.events.APIGatewayV2HTTPResponse;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.sdet.policy.config.AppDependencies;
 import dev.sdet.policy.model.PolicyRequest;
 import dev.sdet.policy.service.PolicyNotFoundException;
 import dev.sdet.policy.service.PolicyService;
@@ -17,10 +18,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Una sola Lambda con router interno para /policies y /policies/{id}.
- * El constructor sin argumentos (que crea el repositorio DynamoDB) llega en el paso 3.
- */
+/** Una sola Lambda con router interno para /policies y /policies/{id}. */
 public class PolicyHandler implements RequestHandler<APIGatewayV2HTTPEvent, APIGatewayV2HTTPResponse> {
 
     private static final Pattern COLLECTION = Pattern.compile("^/policies/?$");
@@ -29,6 +27,11 @@ public class PolicyHandler implements RequestHandler<APIGatewayV2HTTPEvent, APIG
 
     private final PolicyService service;
     private final ObjectMapper mapper = JsonMapper.create();
+
+    /** Lo usa el runtime de Lambda: el cliente se crea una vez por contenedor y se reutiliza (warm starts). */
+    public PolicyHandler() {
+        this(AppDependencies.policyService());
+    }
 
     public PolicyHandler(PolicyService service) {
         this.service = service;
