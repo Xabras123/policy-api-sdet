@@ -1,0 +1,23 @@
+# Maven / IDE
+target/
+*.iml
+.idea/
+.vscode/
+.DS_Store
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+
+# Allure
+allure-results/
+allure-report/
+
+# LocalStack
+.localstack/
+volume/
