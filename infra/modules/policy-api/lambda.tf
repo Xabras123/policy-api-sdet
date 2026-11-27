@@ -1,10 +1,15 @@
 resource "aws_cloudwatch_log_group" "lambda" {
+  #checkov:skip=CKV_AWS_158:Logs cifrados por CloudWatch con clave de AWS; la app no registra datos personales
   name              = "/aws/lambda/${var.name_prefix}-handler"
   retention_in_days = var.log_retention_days
   tags              = local.tags
 }
 
 resource "aws_lambda_function" "handler" {
+  #checkov:skip=CKV_AWS_116:Invocación síncrona desde API Gateway: el error vuelve al cliente; una DLQ solo aplica a invocaciones asíncronas
+  #checkov:skip=CKV_AWS_117:Solo habla con DynamoDB por su endpoint público con IAM; una VPC agrega cold start y costo de endpoints/NAT sin beneficio aquí
+  #checkov:skip=CKV_AWS_173:Las variables de entorno no contienen secretos (nombres de tablas y flags de JVM)
+  #checkov:skip=CKV_AWS_272:Code signing requiere un perfil de AWS Signer; el artefacto lo construye y despliega el mismo pipeline
   function_name = "${var.name_prefix}-handler"
   role          = aws_iam_role.lambda.arn
   runtime       = "java21"

@@ -79,6 +79,40 @@ tflocal destroy -auto-approve && cd ../../.. && docker compose down -v
 > Se usa API Gateway **REST (v1)** y no HTTP API (v2) porque LocalStack Community no implementa v2:
 > mismo gateway en local y en AWS, así lo que se prueba es lo que se despliega.
 
+## CI (GitHub Actions)
+
+[`ci.yml`](.github/workflows/ci.yml) corre en cada push y pull request:
+
+```
+ ┌─ unit: build + unitarias (sin Docker, ~1 min) ─┐
+ │                                                 ├──► api: integración + API en LocalStack ──► Allure
+ └─ iac: terraform fmt/validate + checkov ─────────┘
+```
+
+- `unit` e `iac` corren en paralelo como gates rápidos; `api` (el job caro) solo arranca si ambos pasan.
+- Acciones fijadas por **SHA de commit** y herramientas por versión exacta (Terraform, checkov, tflocal);
+  el CLI de Allure se descarga con **checksum SHA-256** verificado.
+- `GITHUB_TOKEN` con `contents: read` y `concurrency` que cancela la ejecución anterior de la misma rama.
+- Artifacts: **`allure-report`** (un solo `index.html` autocontenido con unitarias, integración y API) y,
+  si algo falla, los XML crudos de Surefire/Failsafe. El job summary muestra una tabla por suite.
+
+### checkov
+
+Se escanea el módulo `infra/modules/policy-api` con sus defaults, que es lo que se despliega en AWS
+(`infra/envs/local` queda fuera: solo existe para LocalStack). Resultado: 53 checks OK, 0 fallidos, 16 excepciones.
+Cada excepción está **justificada inline** (`#checkov:skip=...`) junto al recurso; las principales:
+
+| Check | Por qué no aplica aquí |
+|---|---|
+| Sin autenticación (CKV_AWS_59) | Alcance del portafolio; Cognito/IAM es la siguiente mejora |
+| WAF, mTLS, caché | Costo / no aplica a una API pública / la caché serviría datos viejos en un CRUD |
+| DLQ en la Lambda | La invocación es síncrona: el error vuelve al cliente |
+| Lambda en VPC | Solo habla con DynamoDB vía IAM; la VPC agrega cold start y costo |
+| CMK de KMS | Cifrado en reposo ya activo con clave de AWS; CMK solo si compliance lo exige |
+
+Hallazgos que sí se corrigieron: `create_before_destroy` en la REST API, logs de ejecución del stage (nivel ERROR)
+y retención de logs de 1 año por defecto (los entornos local/efímero la bajan explícitamente).
+
 ## Estado
 
 - [x] Paso 1: esqueleto multi-módulo
@@ -86,5 +120,5 @@ tflocal destroy -auto-approve && cd ../../.. && docker compose down -v
 - [x] Paso 3: repositorio DynamoDB e integración con LocalStack
 - [x] Paso 4: Terraform
 - [x] Paso 5: pruebas de API
-- [ ] Paso 6: CI con Allure
+- [x] Paso 6: CI con Allure
 - [ ] Paso 7: entorno efímero en AWS

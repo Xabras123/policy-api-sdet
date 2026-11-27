@@ -1,0 +1,10 @@
+# Configuración de checkov para el pipeline (`checkov --config-file .checkov.yaml`).
+# Se escanea el módulo con sus defaults (lo que se despliega en AWS). infra/envs/local queda fuera:
+# es solo para LocalStack y apaga a propósito PITR, X-Ray y logs.
+# Las excepciones se justifican inline (#checkov:skip=...) junto al recurso, no aquí.
+directory:
+  - infra/modules/policy-api
+framework:
+  - terraform
+compact: true
+quiet: true

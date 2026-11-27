@@ -38,9 +38,9 @@ variable "scan_page_size" {
 }
 
 variable "log_retention_days" {
-  description = "Retención de logs de Lambda y de acceso de API Gateway."
+  description = "Retención de logs. Default seguro (1 año); los entornos efímeros/locales la bajan explícitamente."
   type        = number
-  default     = 14
+  default     = 365
 }
 
 variable "enable_tracing" {
@@ -50,7 +50,7 @@ variable "enable_tracing" {
 }
 
 variable "enable_access_logs" {
-  description = "Logs de acceso del stage. En AWS requiere el rol de CloudWatch a nivel de cuenta de API Gateway."
+  description = "Logs de acceso y de ejecución (nivel ERROR) del stage. En AWS requiere el rol de CloudWatch de la cuenta de API Gateway."
   type        = bool
   default     = true
 }

@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Un push nuevo a la misma rama cancela la ejecución anterior: feedback rápido, sin gastar minutos
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Mínimo privilegio para el GITHUB_TOKEN: este workflow solo lee el repo
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: "21"
+  TERRAFORM_VERSION: "1.17.2"
+  CHECKOV_VERSION: "3.4.11"
+  TFLOCAL_VERSION: "0.27.0"
+  ALLURE_VERSION: "2.46.2"
+  ALLURE_SHA256: "83021e2c02e9a3487df249ef7bbf51c1b9f23b722bd288c6d1785609303e0df8"
+  # Maven 3.9+ lee MAVEN_ARGS automáticamente en cada `mvn`
+  MAVEN_ARGS: "-B -ntp"
+
+jobs:
+  # Gate rápido (~1 min): compila y corre las unitarias, sin Docker
+  unit:
+    name: Build y unitarias
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Acciones fijadas por SHA (no por tag, que es mutable): protege contra un tag reescrito
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+      - name: Unitarias
+        run: mvn -pl app test
+
+  # Corre en paralelo con unit: valida la infraestructura sin desplegar nada
+  iac:
+    name: Terraform y checkov
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff infra
+      # validate necesita un archivo para filebase64sha256; un jar vacío basta (no se despliega)
+      - name: terraform validate
+        run: |
+          mkdir -p app/target && touch app/target/policy-lambda.jar
+          for dir in infra/modules/policy-api infra/envs/local; do
+            echo "::group::$dir"
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+            echo "::endgroup::"
+          done
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: checkov
+        run: |
+          pip install --quiet "checkov==${CHECKOV_VERSION}"
+          checkov --config-file .checkov.yaml
+
+  # Solo si los gates pasan: levanta LocalStack, despliega el Terraform real y corre todo
+  api:
+    name: Integración y API en LocalStack
+    needs: [unit, iac]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Instalar tflocal
+        run: pip install --quiet "terraform-local==${TFLOCAL_VERSION}"
+
+      # Testcontainers levanta LocalStack y las pruebas despliegan infra/envs/local con tflocal
+      - name: Unitarias, integración y API
+        run: mvn verify
+
+      - name: Resumen de pruebas
+        if: ${{ !cancelled() }}
+        run: python .github/scripts/test-summary.py >> "$GITHUB_STEP_SUMMARY"
+
+      # Instalado con checksum fijado: no se ejecuta un binario descargado sin verificar
+      - name: Generar reporte Allure
+        if: ${{ !cancelled() }}
+        run: |
+          curl -sSfL -o allure.tgz \
+            "https://github.com/allure-framework/allure2/releases/download/${ALLURE_VERSION}/allure-${ALLURE_VERSION}.tgz"
+          echo "${ALLURE_SHA256}  allure.tgz" | sha256sum --check --strict
+          tar -xzf allure.tgz
+          "./allure-${ALLURE_VERSION}/bin/allure" generate --single-file --clean -o allure-report \
+            app/target/allure-results api-tests/target/allure-results
+
+      - name: Publicar reporte Allure
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: allure-report
+          path: allure-report/
+          retention-days: 14
+
+      # Si algo falla, los XML y logs crudos ayudan a depurar sin re-ejecutar
+      - name: Publicar reportes crudos
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-raw
+          path: |
+            app/target/surefire-reports/
+            app/target/failsafe-reports/
+            api-tests/target/surefire-reports/
+          retention-days: 7

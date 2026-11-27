@@ -3,6 +3,10 @@
 resource "aws_api_gateway_rest_api" "this" {
   name = "${var.name_prefix}-api"
 
+  lifecycle {
+    create_before_destroy = true
+  }
+
   endpoint_configuration {
     types = ["REGIONAL"]
   }
@@ -32,6 +36,8 @@ locals {
 }
 
 resource "aws_api_gateway_method" "any" {
+  #checkov:skip=CKV_AWS_59:API pública sin autenticación por alcance del portafolio (documentado); Cognito/IAM es la siguiente mejora
+  #checkov:skip=CKV2_AWS_53:Con proxy ANY la validación vive en la Lambda (400 con todos los errores, cubierta por pruebas); duplicarla en el gateway divergiría
   for_each      = local.api_resources
   rest_api_id   = aws_api_gateway_rest_api.this.id
   resource_id   = each.value
@@ -68,6 +74,7 @@ resource "aws_api_gateway_deployment" "this" {
 }
 
 resource "aws_cloudwatch_log_group" "api_access" {
+  #checkov:skip=CKV_AWS_158:Logs de acceso cifrados por CloudWatch con clave de AWS; no contienen bodies
   count             = var.enable_access_logs ? 1 : 0
   name              = "/aws/apigateway/${var.name_prefix}-api"
   retention_in_days = var.log_retention_days
@@ -75,6 +82,9 @@ resource "aws_cloudwatch_log_group" "api_access" {
 }
 
 resource "aws_api_gateway_stage" "this" {
+  #checkov:skip=CKV2_AWS_29:WAF (~USD 5+/mes) fuera de alcance; el abuso se limita con throttling del stage y concurrencia reservada
+  #checkov:skip=CKV2_AWS_51:API pública para clientes HTTP comunes; mTLS con certificado de cliente no aplica
+  #checkov:skip=CKV_AWS_120:Sin caché a propósito: en un CRUD serviría datos viejos tras un PUT o DELETE
   rest_api_id          = aws_api_gateway_rest_api.this.id
   deployment_id        = aws_api_gateway_deployment.this.id
   stage_name           = var.stage_name
@@ -100,6 +110,7 @@ resource "aws_api_gateway_stage" "this" {
 }
 
 resource "aws_api_gateway_method_settings" "all" {
+  #checkov:skip=CKV_AWS_225:Sin caché a propósito: en un CRUD serviría datos viejos tras un PUT o DELETE
   rest_api_id = aws_api_gateway_rest_api.this.id
   stage_name  = aws_api_gateway_stage.this.stage_name
   method_path = "*/*"
@@ -108,6 +119,7 @@ resource "aws_api_gateway_method_settings" "all" {
     throttling_rate_limit  = var.throttling_rate_limit
     throttling_burst_limit = var.throttling_burst_limit
     metrics_enabled        = true
+    logging_level          = var.enable_access_logs ? "ERROR" : "OFF"
   }
 }
 
