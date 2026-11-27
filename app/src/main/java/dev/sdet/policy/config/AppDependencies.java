@@ -13,19 +13,29 @@ import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 public final class AppDependencies {
 
     static final String TABLE_NAME_ENV = "TABLE_NAME";
+    static final String KEYS_TABLE_NAME_ENV = "KEYS_TABLE_NAME";
+    static final String SCAN_PAGE_SIZE_ENV = "SCAN_PAGE_SIZE";
 
     private AppDependencies() {
     }
 
     public static PolicyService policyService() {
-        String tableName = System.getenv(TABLE_NAME_ENV);
-        if (tableName == null || tableName.isBlank()) {
-            throw new IllegalStateException("Missing required env var " + TABLE_NAME_ENV);
-        }
         DynamoDbClient dynamo = DynamoDbClient.builder()
                 .httpClientBuilder(UrlConnectionHttpClient.builder())
                 .build();
         DynamoDbEnhancedClient enhanced = DynamoDbEnhancedClient.builder().dynamoDbClient(dynamo).build();
-        return new PolicyService(new DynamoPolicyRepository(enhanced, tableName));
+        String pageSize = System.getenv(SCAN_PAGE_SIZE_ENV);
+        return new PolicyService(new DynamoPolicyRepository(enhanced,
+                required(TABLE_NAME_ENV), required(KEYS_TABLE_NAME_ENV),
+                pageSize == null || pageSize.isBlank()
+                        ? DynamoPolicyRepository.DEFAULT_SCAN_PAGE_SIZE : Integer.parseInt(pageSize)));
+    }
+
+    private static String required(String name) {
+        String value = System.getenv(name);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException("Missing required env var " + name);
+        }
+        return value;
     }
 }

@@ -31,6 +31,12 @@ variable "reserved_concurrency" {
   default     = 10
 }
 
+variable "scan_page_size" {
+  description = "Ítems por página del Scan. En local se baja para forzar la paginación en las pruebas."
+  type        = number
+  default     = 100
+}
+
 variable "log_retention_days" {
   description = "Retención de logs de Lambda y de acceso de API Gateway."
   type        = number

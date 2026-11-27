@@ -13,7 +13,10 @@ import com.amazonaws.services.lambda.runtime.events.APIGatewayProxyRequestEvent;
 import com.amazonaws.services.lambda.runtime.events.APIGatewayProxyResponseEvent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.sdet.policy.error.DuplicatePolicyException;
+import dev.sdet.policy.error.PolicyClosedException;
 import dev.sdet.policy.model.PolicyRequest;
+import dev.sdet.policy.model.PolicyStatus;
 import dev.sdet.policy.model.PolicyType;
 import dev.sdet.policy.service.PolicyNotFoundException;
 import dev.sdet.policy.service.PolicyService;
@@ -179,6 +182,26 @@ class PolicyHandlerTest {
 
             assertThat(handler.handleRequest(event("GET", "/policies/nope", null), null).getStatusCode())
                     .isEqualTo(404);
+        }
+
+        @Test
+        void duplicateReturns409() throws Exception {
+            when(service.create(any())).thenThrow(new DuplicatePolicyException());
+
+            APIGatewayProxyResponseEvent res = handler.handleRequest(event("POST", "/policies", VALID_BODY), null);
+
+            assertThat(res.getStatusCode()).isEqualTo(409);
+            assertThat(json.readTree(res.getBody()).get("error").asText()).contains("already exists");
+        }
+
+        @Test
+        void closedPolicyUpdateReturns409() throws Exception {
+            when(service.update(eq("p1"), any())).thenThrow(new PolicyClosedException("p1", PolicyStatus.CANCELLED));
+
+            APIGatewayProxyResponseEvent res = handler.handleRequest(event("PUT", "/policies/p1", VALID_BODY), null);
+
+            assertThat(res.getStatusCode()).isEqualTo(409);
+            assertThat(json.readTree(res.getBody()).get("error").asText()).contains("CANCELLED");
         }
 
         @Test

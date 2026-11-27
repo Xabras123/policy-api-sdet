@@ -31,6 +31,9 @@ module "policy_api" {
   enable_tracing         = false
   enable_access_logs     = false
   point_in_time_recovery = false
+
+  # Página pequeña para que las pruebas de API recorran varias páginas del Scan
+  scan_page_size = 5
 }
 
 output "base_url" {

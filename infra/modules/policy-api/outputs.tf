@@ -15,6 +15,10 @@ output "table_name" {
   value = aws_dynamodb_table.policies.name
 }
 
+output "keys_table_name" {
+  value = aws_dynamodb_table.policy_keys.name
+}
+
 output "function_name" {
   value = aws_lambda_function.handler.function_name
 }

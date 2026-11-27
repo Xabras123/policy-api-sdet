@@ -37,7 +37,34 @@ API_BASE_URL=https://... mvn -B test -pl api-tests   # pruebas de API contra un 
 - Con `API_BASE_URL`, la misma suite corre contra cualquier entorno (p. ej. el efímero en AWS).
 - Cubren CRUD positivo, negativos (400 de negocio y de body mal formado, 404, 405) y contrato
   (JSON Schema estricto con `additionalProperties: false`, headers y SLA de latencia en caliente).
-- Los datos son únicos por prueba y nunca se asume que la tabla está vacía.
+- Los datos son únicos por prueba (titular y fecha aleatorios) y nunca se asume que la tabla está vacía.
+- En LocalStack el Scan pagina de a 5 ítems (`scan_page_size`), así las pruebas de listado recorren varias páginas.
+- `@AwsOnly` (SLA de latencia) queda fuera por defecto; se incluye con `-Dapi.excludedGroups=`.
+
+## Reglas de negocio
+
+| # | Regla | Respuesta | Dónde se aplica |
+|---|-------|-----------|-----------------|
+| 1 | Al crear, el **estado lo calcula el servidor**: `startDate` hoy o en el pasado → `ACTIVE`; futura → `PENDING`. "Hoy" se evalúa en **UTC**. Si el cliente envía `status` | `400` | `PolicyValidator.validateCreate`, `PolicyService.create` |
+| 2 | **Sin duplicados**: no puede haber dos pólizas con el mismo titular, tipo y `startDate`. El titular se compara normalizado (Unicode NFC, espacios colapsados, sin distinguir mayúsculas; las tildes **sí** cuentan) | `409` | `Policy.businessKey`, transacción en `DynamoPolicyRepository` |
+| 3 | Una póliza **`CANCELLED` o `EXPIRED` no se puede actualizar** (tampoco reabrir) | `409` | `PolicyService.update` + bloqueo optimista |
+
+Otras reglas de validación (todas `400`, se devuelven juntas): `holderName` obligatorio, de 1 a 100 caracteres
+contados como *code points* (un emoji cuenta 1); `premium` > 0 con máximo 2 decimales (siempre se responde con 2);
+`endDate` posterior a `startDate`; JSON estricto (campos desconocidos, enums o fechas inválidas son error).
+
+En el `PUT` sí se acepta `status` (es la forma de cancelar); si se omite, se conserva el actual.
+
+**Cómo se garantiza la regla 2 sin carreras.** DynamoDB no tiene índices únicos, así que cada póliza reserva su
+clave de negocio en una segunda tabla (`policy-keys`) **en la misma transacción** (`TransactWriteItems` con
+`attribute_not_exists`). Un "consultar y luego guardar" dejaría pasar dos POST simultáneos.
+
+**Cómo se protege la regla 3 ante carreras.** El `PUT` solo se aplica si `updatedAt` sigue siendo el que se leyó
+(bloqueo optimista). Si otro request canceló la póliza entretanto, el segundo recibe `409` en vez de pisarla.
+
+**Limitación conocida.** El estado no se recalcula con el paso del tiempo: una póliza `PENDING` sigue así cuando
+llega su `startDate`, y nada la pasa a `EXPIRED` al vencer. Lo natural sería un job programado
+(EventBridge + Lambda) o calcular el estado al leer; queda fuera del alcance.
 
 ## Correr el stack completo en LocalStack
 

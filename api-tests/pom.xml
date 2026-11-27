@@ -11,6 +11,10 @@
   <artifactId>api-tests</artifactId>
   <description>Pruebas de API caja negra (RestAssured) contra LocalStack o AWS</description>
 
+  <properties>
+    <api.excludedGroups>aws-only</api.excludedGroups>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
@@ -60,6 +64,8 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
+          <!-- @AwsOnly fuera por defecto; el job contra AWS pasa -Dapi.excludedGroups= (vacío) -->
+          <excludedGroups>${api.excludedGroups}</excludedGroups>
           <systemPropertyVariables>
             <allure.results.directory>${project.build.directory}/allure-results</allure.results.directory>
             <repo.root>${maven.multiModuleProjectDirectory}</repo.root>

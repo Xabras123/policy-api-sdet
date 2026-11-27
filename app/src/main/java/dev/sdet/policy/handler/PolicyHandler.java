@@ -7,6 +7,7 @@ import com.amazonaws.services.lambda.runtime.events.APIGatewayProxyResponseEvent
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.sdet.policy.config.AppDependencies;
+import dev.sdet.policy.error.ConflictException;
 import dev.sdet.policy.model.PolicyRequest;
 import dev.sdet.policy.service.PolicyNotFoundException;
 import dev.sdet.policy.service.PolicyService;
@@ -74,6 +75,8 @@ public class PolicyHandler implements RequestHandler<APIGatewayProxyRequestEvent
             return error(400, "Malformed request body", List.of(e.getMessage()));
         } catch (PolicyNotFoundException e) {
             return error(404, e.getMessage(), List.of());
+        } catch (ConflictException e) {
+            return error(409, e.getMessage(), List.of());
         } catch (RuntimeException e) {
             if (context != null) {
                 context.getLogger().log("Unhandled error: " + e);

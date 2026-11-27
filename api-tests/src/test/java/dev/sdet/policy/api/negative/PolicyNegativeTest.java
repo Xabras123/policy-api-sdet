@@ -57,9 +57,13 @@ class PolicyNegativeTest {
                             "premium: must be greater than 0"),
                     Arguments.of("premium con 3 decimales", aPolicy().with("premium", 10.123).build(),
                             "premium: must have at most 2 decimals"),
-                    Arguments.of("endDate igual a startDate", aPolicy().with("endDate", "2026-01-01").build(),
+                    Arguments.of("holderName de 101 emojis", aPolicy().with("holderName", "😀".repeat(101)).build(),
+                            "holderName: must be at most 100 characters"),
+                    Arguments.of("endDate igual a startDate",
+                            aPolicy().with("startDate", "2026-01-01").with("endDate", "2026-01-01").build(),
                             "endDate: must be after startDate"),
-                    Arguments.of("endDate antes de startDate", aPolicy().with("endDate", "2025-06-01").build(),
+                    Arguments.of("endDate antes de startDate",
+                            aPolicy().with("startDate", "2026-01-01").with("endDate", "2025-06-01").build(),
                             "endDate: must be after startDate"));
         }
 

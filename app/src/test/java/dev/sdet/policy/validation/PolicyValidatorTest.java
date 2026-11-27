@@ -21,19 +21,19 @@ class PolicyValidatorTest {
 
     @Test
     void acceptsValidRequest() {
-        assertThatCode(() -> validator.validate(validRequest())).doesNotThrowAnyException();
+        assertThatCode(() -> validator.validateCreate(validRequest())).doesNotThrowAnyException();
     }
 
     @Test
     void acceptsPremiumWithTrailingZerosBeyondTwoDecimals() {
         PolicyRequest r = validRequest();
-        assertThatCode(() -> validator.validate(withPremium(r, new BigDecimal("10.5000"))))
+        assertThatCode(() -> validator.validateCreate(withPremium(r, new BigDecimal("10.5000"))))
                 .doesNotThrowAnyException();
     }
 
     @Test
     void rejectsNullRequest() {
-        ValidationException e = catchThrowableOfType(ValidationException.class, () -> validator.validate(null));
+        ValidationException e = catchThrowableOfType(ValidationException.class, () -> validator.validateCreate(null));
         assertThat(e.errors()).containsExactly("body: must not be empty");
     }
 
@@ -41,7 +41,7 @@ class PolicyValidatorTest {
     @DisplayName("acumula todos los errores en una sola respuesta")
     void collectsAllErrors() {
         PolicyRequest empty = new PolicyRequest(null, null, null, null, null, null);
-        ValidationException e = catchThrowableOfType(ValidationException.class, () -> validator.validate(empty));
+        ValidationException e = catchThrowableOfType(ValidationException.class, () -> validator.validateCreate(empty));
         assertThat(e.errors()).containsExactlyInAnyOrder(
                 "holderName: must not be blank", "type: must not be null", "premium: must not be null",
                 "startDate: must not be null", "endDate: must not be null");
@@ -50,7 +50,7 @@ class PolicyValidatorTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidRequests")
     void rejectsInvalidField(String expectedError, PolicyRequest request) {
-        ValidationException e = catchThrowableOfType(ValidationException.class, () -> validator.validate(request));
+        ValidationException e = catchThrowableOfType(ValidationException.class, () -> validator.validateCreate(request));
         assertThat(e.errors()).containsExactly(expectedError);
     }
 
@@ -71,11 +71,57 @@ class PolicyValidatorTest {
                                 LocalDate.of(2025, 12, 31), null)));
     }
 
+    @ParameterizedTest(name = "acepta holderName \"{0}\"")
+    @MethodSource("validHolderNames")
+    void acceptsHolderNameBoundariesAndUnicode(String name) {
+        assertThatCode(() -> validator.validateCreate(withHolder(validRequest(), name))).doesNotThrowAnyException();
+    }
+
+    static Stream<String> validHolderNames() {
+        return Stream.of(
+                "A",                       // límite inferior: 1 carácter
+                "x".repeat(100),           // límite superior exacto
+                "😀".repeat(100),          // 100 code points = 200 chars UTF-16: cuenta como 100
+                "José Peña Muñoz",
+                "O'Brien",
+                "Ana \"La Jefa\" Ruiz",
+                "Zoë 🚗🏠",
+                "  Ana  ");                // los espacios externos no cuentan
+    }
+
     @Test
-    void acceptsHolderNameAtMaxLength() {
+    void rejectsHundredAndOneEmojis() {
+        ValidationException e = catchThrowableOfType(ValidationException.class,
+                () -> validator.validateCreate(withHolder(validRequest(), "😀".repeat(101))));
+        assertThat(e.errors()).containsExactly("holderName: must be at most 100 characters");
+    }
+
+    @Test
+    @DisplayName("regla 1: status prohibido al crear")
+    void rejectsStatusOnCreate() {
         PolicyRequest v = validRequest();
-        PolicyRequest r = new PolicyRequest("x".repeat(100), v.type(), v.premium(), v.startDate(), v.endDate(), null);
-        assertThatCode(() -> validator.validate(r)).doesNotThrowAnyException();
+        PolicyRequest withStatus = new PolicyRequest(v.holderName(), v.type(), v.premium(), v.startDate(),
+                v.endDate(), dev.sdet.policy.model.PolicyStatus.ACTIVE);
+
+        ValidationException e = catchThrowableOfType(ValidationException.class,
+                () -> validator.validateCreate(withStatus));
+
+        assertThat(e.errors()).containsExactly(
+                "status: must not be provided on create; it is computed by the server");
+    }
+
+    @Test
+    @DisplayName("en el update, status sí se permite")
+    void acceptsStatusOnUpdate() {
+        PolicyRequest v = validRequest();
+        PolicyRequest withStatus = new PolicyRequest(v.holderName(), v.type(), v.premium(), v.startDate(),
+                v.endDate(), dev.sdet.policy.model.PolicyStatus.CANCELLED);
+
+        assertThatCode(() -> validator.validateUpdate(withStatus)).doesNotThrowAnyException();
+    }
+
+    private static PolicyRequest withHolder(PolicyRequest v, String name) {
+        return new PolicyRequest(name, v.type(), v.premium(), v.startDate(), v.endDate(), v.status());
     }
 
     private static PolicyRequest withPremium(PolicyRequest v, BigDecimal premium) {

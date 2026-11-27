@@ -1,5 +1,6 @@
 package dev.sdet.policy.service;
 
+import dev.sdet.policy.error.PolicyClosedException;
 import dev.sdet.policy.model.Policy;
 import dev.sdet.policy.model.PolicyRequest;
 import dev.sdet.policy.model.PolicyStatus;
@@ -7,6 +8,7 @@ import dev.sdet.policy.repository.PolicyRepository;
 import dev.sdet.policy.validation.PolicyValidator;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -22,7 +24,7 @@ public class PolicyService {
         this(repository, new PolicyValidator(), Clock.systemUTC(), () -> UUID.randomUUID().toString());
     }
 
-    /** Reloj e IDs inyectables para que las pruebas sean deterministas. */
+    /** Reloj e IDs inyectables para que las pruebas sean deterministas (incluido "hoy"). */
     public PolicyService(PolicyRepository repository, PolicyValidator validator,
                          Clock clock, Supplier<String> idGenerator) {
         this.repository = repository;
@@ -32,11 +34,18 @@ public class PolicyService {
     }
 
     public Policy create(PolicyRequest request) {
-        validator.validate(request);
+        validator.validateCreate(request);
         Instant now = clock.instant();
-        PolicyStatus status = request.status() == null ? PolicyStatus.ACTIVE : request.status();
-        return repository.save(new Policy(idGenerator.get(), request.holderName().strip(), request.type(),
-                request.premium(), request.startDate(), request.endDate(), status, now, now));
+        Policy policy = new Policy(idGenerator.get(), request.holderName().strip(), request.type(),
+                request.premium(), request.startDate(), request.endDate(),
+                initialStatus(request.startDate()), now, now);
+        repository.create(policy);
+        return policy;
+    }
+
+    /** Regla 1: inicio hoy o en el pasado => ACTIVE; inicio futuro => PENDING ("hoy" según el reloj, UTC). */
+    private PolicyStatus initialStatus(LocalDate startDate) {
+        return startDate.isAfter(LocalDate.now(clock)) ? PolicyStatus.PENDING : PolicyStatus.ACTIVE;
     }
 
     public Policy get(String policyId) {
@@ -48,12 +57,17 @@ public class PolicyService {
     }
 
     public Policy update(String policyId, PolicyRequest request) {
-        validator.validate(request);
+        validator.validateUpdate(request);
         Policy existing = get(policyId);
+        if (existing.status().isClosed()) {
+            throw new PolicyClosedException(policyId, existing.status());
+        }
         PolicyStatus status = request.status() == null ? existing.status() : request.status();
-        return repository.save(new Policy(policyId, request.holderName().strip(), request.type(),
+        Policy updated = new Policy(policyId, request.holderName().strip(), request.type(),
                 request.premium(), request.startDate(), request.endDate(), status,
-                existing.createdAt(), clock.instant()));
+                existing.createdAt(), clock.instant());
+        repository.update(existing, updated);
+        return updated;
     }
 
     public void delete(String policyId) {

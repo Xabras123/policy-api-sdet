@@ -15,11 +15,14 @@ import io.qameta.allure.Severity;
 import io.qameta.allure.SeverityLevel;
 import io.restassured.path.json.JsonPath;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.hamcrest.Matchers;
 
 @ApiTest
 @Epic("Policy API")
@@ -48,14 +51,6 @@ class PolicyCrudTest {
         PolicyClient.create(aPolicy().with("type", type).build()).then()
                 .statusCode(201)
                 .body("type", equalTo(type));
-    }
-
-    @Test
-    @DisplayName("POST respeta el status si se envía explícitamente")
-    void createWithExplicitStatus() {
-        PolicyClient.create(aPolicy().with("status", "EXPIRED").build()).then()
-                .statusCode(201)
-                .body("status", equalTo("EXPIRED"));
     }
 
     @Test
@@ -123,6 +118,46 @@ class PolicyCrudTest {
         PolicyClient.delete(id).then().statusCode(204);
 
         PolicyClient.get(id).then().statusCode(404);
+    }
+
+    @ParameterizedTest(name = "titular \"{0}\"")
+    @ValueSource(strings = {"José Peña Muñoz", "O'Brien", "Ana \"La Jefa\" Ruiz", "Zoë 😀🚗🏠", "北京 李", "Ñandú"})
+    @DisplayName("titulares con tildes, ñ, comillas y emojis se guardan y leen byte a byte")
+    void unicodeHolderNamesRoundTrip(String holder) {
+        String id = PolicyClient.create(aPolicy().with("holderName", holder).build()).then()
+                .statusCode(201)
+                .body("holderName", equalTo(holder))
+                .extract().path("policyId");
+
+        PolicyClient.get(id).then().statusCode(200).body("holderName", equalTo(holder));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"1 carácter", "100 caracteres", "100 emojis"})
+    @DisplayName("límites exactos del nombre se aceptan")
+    void holderNameBoundariesAreAccepted(String boundary) {
+        String holder = switch (boundary) {
+            case "1 carácter" -> "A";
+            case "100 caracteres" -> "x".repeat(100);
+            default -> "😀".repeat(100); // 100 code points (200 chars UTF-16)
+        };
+
+        PolicyClient.create(aPolicy().with("holderName", holder).build()).then()
+                .statusCode(201)
+                .body("holderName", equalTo(holder));
+    }
+
+    @Test
+    @DisplayName("GET /policies devuelve todo aunque el Scan necesite varias páginas")
+    void listSpansMultipleScanPages() {
+        // En LocalStack el Scan pagina de a 5 (scan_page_size): 7 pólizas fuerzan al menos 2 páginas
+        List<String> ids = IntStream.range(0, 7)
+                .mapToObj(i -> PolicyClient.createAndGetId(aPolicy().build()))
+                .toList();
+
+        PolicyClient.list().then()
+                .statusCode(200)
+                .body("policyId", Matchers.hasItems(ids.toArray(String[]::new)));
     }
 
     @Test

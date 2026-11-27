@@ -41,6 +41,11 @@ public class ApiEnvironment implements BeforeAllCallback {
         return baseUrl;
     }
 
+    /** true si las pruebas corren contra LocalStack (desplegado aquí o pasado por API_BASE_URL). */
+    public static boolean isLocalStack() {
+        return baseUrl != null && (baseUrl.contains("/_user_request_") || baseUrl.contains("localhost.localstack"));
+    }
+
     private static String deployToLocalStack(ExtensionContext context) {
         Path repoRoot = Path.of(setting("repo.root", "..")).toAbsolutePath().normalize();
         Path jar = repoRoot.resolve("app/target/policy-lambda.jar");

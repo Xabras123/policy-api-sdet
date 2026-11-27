@@ -20,7 +20,9 @@ resource "aws_lambda_function" "handler" {
 
   environment {
     variables = {
-      TABLE_NAME = aws_dynamodb_table.policies.name
+      TABLE_NAME      = aws_dynamodb_table.policies.name
+      KEYS_TABLE_NAME = aws_dynamodb_table.policy_keys.name
+      SCAN_PAGE_SIZE  = tostring(var.scan_page_size)
       # Arranque más rápido: compilación C1 únicamente, suficiente para invocaciones cortas
       JAVA_TOOL_OPTIONS = "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
     }

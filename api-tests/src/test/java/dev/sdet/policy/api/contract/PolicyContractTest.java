@@ -2,27 +2,25 @@ package dev.sdet.policy.api.contract;
 
 import static dev.sdet.policy.api.support.PolicyBuilder.aPolicy;
 import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchemaInClasspath;
-import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.startsWith;
 
 import dev.sdet.policy.api.support.ApiTest;
+import dev.sdet.policy.api.support.PolicyBuilder;
 import dev.sdet.policy.api.support.PolicyClient;
 import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
  * Contrato con los consumidores: forma de las respuestas (JSON Schema con additionalProperties=false,
- * así un campo nuevo o renombrado rompe la prueba), headers y un SLA de latencia en caliente.
+ * así un campo nuevo o renombrado rompe la prueba) y headers. El SLA de latencia vive en
+ * {@link PolicyLatencyTest} porque solo tiene sentido contra AWS real.
  */
 @ApiTest
 @Epic("Policy API")
 @Feature("Contrato")
 class PolicyContractTest {
-
-    private static final long WARM_LATENCY_SLA_MS = 3_000;
 
     @Test
     @DisplayName("todas las respuestas con body son application/json")
@@ -38,7 +36,7 @@ class PolicyContractTest {
     @DisplayName("la lista cumple el esquema aun con varias pólizas de distintos tipos")
     void listSchemaWithMixedData() {
         PolicyClient.createAndGetId(aPolicy().with("type", "HOME").build());
-        PolicyClient.createAndGetId(aPolicy().with("type", "LIFE").with("status", "CANCELLED").build());
+        PolicyClient.createAndGetId(aPolicy().with("type", "LIFE").startingOn(PolicyBuilder.todayUtc().plusDays(30)).build());
 
         PolicyClient.list().then()
                 .statusCode(200)
@@ -52,15 +50,5 @@ class PolicyContractTest {
         PolicyClient.get("missing").then().statusCode(404).body(matchesJsonSchemaInClasspath("schemas/error.json"));
         PolicyClient.spec().patch(PolicyClient.POLICIES).then()
                 .statusCode(405).body(matchesJsonSchemaInClasspath("schemas/error.json"));
-    }
-
-    @Test
-    @DisplayName("latencia en caliente bajo el SLA (el primer request absorbe el cold start)")
-    void warmLatencyWithinSla() {
-        String id = PolicyClient.createAndGetId(aPolicy().build()); // calienta la Lambda
-
-        PolicyClient.get(id).then()
-                .statusCode(200)
-                .time(lessThan(WARM_LATENCY_SLA_MS), TimeUnit.MILLISECONDS);
     }
 }

@@ -14,7 +14,7 @@ resource "aws_iam_role" "lambda" {
   tags               = local.tags
 }
 
-# Mínimo privilegio: solo las 4 acciones que usa el repositorio, solo sobre esta tabla,
+# Mínimo privilegio: solo las acciones que usa el repositorio, solo sobre sus dos tablas,
 # y solo escritura de logs en el log group propio (sin logs:CreateLogGroup: lo crea Terraform).
 data "aws_iam_policy_document" "lambda" {
   statement {
@@ -26,6 +26,13 @@ data "aws_iam_policy_document" "lambda" {
       "dynamodb:Scan",
     ]
     resources = [aws_dynamodb_table.policies.arn]
+  }
+
+  # Las transacciones no tienen acción IAM propia: se autoriza cada Put/Delete que contienen
+  statement {
+    sid       = "PolicyKeysUniqueness"
+    actions   = ["dynamodb:PutItem", "dynamodb:DeleteItem"]
+    resources = [aws_dynamodb_table.policy_keys.arn]
   }
 
   statement {
