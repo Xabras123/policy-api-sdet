@@ -132,4 +132,5 @@ jobs:
             app/target/surefire-reports/
             app/target/failsafe-reports/
             api-tests/target/surefire-reports/
+            api-tests/target/localstack.log
           retention-days: 7

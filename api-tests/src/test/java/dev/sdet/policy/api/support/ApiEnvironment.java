@@ -64,11 +64,17 @@ public class ApiEnvironment implements BeforeAllCallback {
                         LocalStackContainer.EnabledService.named("sts"),
                         LocalStackContainer.EnabledService.named("kms"))
                 // Testcontainers ya monta el socket de Docker, que la Lambda necesita para correr en un contenedor hermano
-                .withEnv("LAMBDA_RUNTIME_ENVIRONMENT_TIMEOUT", "60");
+                .withEnv("LAMBDA_RUNTIME_ENVIRONMENT_TIMEOUT", "60")
+                // La Lambda es arm64 (Graviton en AWS); en un runner x86 LocalStack la emularía y no arrancaría.
+                // Se usa la arquitectura del host solo en local: en AWS sigue siendo arm64.
+                .withEnv("LAMBDA_IGNORE_ARCHITECTURE", "1");
         localstack.start();
-        // Se detiene al final de toda la ejecución, no de cada clase
+        // Se detiene al final de toda la ejecución, no de cada clase; antes guarda sus logs para depurar en CI
         context.getRoot().getStore(ExtensionContext.Namespace.GLOBAL)
-                .put("localstack", (ExtensionContext.Store.CloseableResource) localstack::stop);
+                .put("localstack", (ExtensionContext.Store.CloseableResource) () -> {
+                    saveLogs(localstack);
+                    localstack.stop();
+                });
 
         String endpoint = localstack.getEndpoint().toString();
         Path envDir = repoRoot.resolve("infra/envs/local");
@@ -90,6 +96,17 @@ public class ApiEnvironment implements BeforeAllCallback {
         // tflocal imprime avisos antes de la salida; la URL es la última línea
         String[] lines = url.strip().split("\\R");
         return stripSlash(lines[lines.length - 1].strip());
+    }
+
+    /** Logs de LocalStack (incluye los de la Lambda) en target/: el CI los publica si algo falla. */
+    private static void saveLogs(LocalStackContainer localstack) {
+        try {
+            Path target = Path.of("target");
+            Files.createDirectories(target);
+            Files.writeString(target.resolve("localstack.log"), localstack.getLogs());
+        } catch (Exception e) {
+            System.err.println("[api-tests] Could not save LocalStack logs: " + e);
+        }
     }
 
     private static String setting(String key, String fallback) {

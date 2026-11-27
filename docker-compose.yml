@@ -9,6 +9,8 @@ services:
       SERVICES: dynamodb,lambda,apigateway,iam,logs,sts,cloudwatch,kms # kms: cifrado SSE de la tabla
       # Java tarda más en el primer arranque; evita timeouts en el cold start local
       LAMBDA_RUNTIME_ENVIRONMENT_TIMEOUT: "60"
+      # La Lambda es arm64 (para AWS); en hosts x86 LocalStack usa la arquitectura del host en vez de emular
+      LAMBDA_IGNORE_ARCHITECTURE: "1"
     volumes:
       # La Lambda corre en un contenedor hermano: LocalStack necesita el socket de Docker
       - /var/run/docker.sock:/var/run/docker.sock

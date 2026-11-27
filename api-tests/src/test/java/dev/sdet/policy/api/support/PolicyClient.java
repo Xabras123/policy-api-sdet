@@ -4,6 +4,8 @@ import static io.restassured.RestAssured.given;
 
 import io.qameta.allure.restassured.AllureRestAssured;
 import io.restassured.builder.RequestSpecBuilder;
+import io.restassured.config.HttpClientConfig;
+import io.restassured.config.RestAssuredConfig;
 import io.restassured.filter.log.LogDetail;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
@@ -18,12 +20,23 @@ public final class PolicyClient {
     public static final String POLICIES = "/policies";
     public static final String POLICY = "/policies/{id}";
 
+    /**
+     * RestAssured no tiene timeout por defecto: un request colgado esperaría para siempre.
+     * 60 s cubre el cold start de Java en LocalStack y falla rápido y claro si algo no responde.
+     */
+    private static final int TIMEOUT_MS = 60_000;
+    private static final RestAssuredConfig CONFIG = RestAssuredConfig.config().httpClient(HttpClientConfig.httpClientConfig()
+            .setParam("http.connection.timeout", TIMEOUT_MS)
+            .setParam("http.socket.timeout", TIMEOUT_MS)
+            .setParam("http.connection-manager.timeout", (long) TIMEOUT_MS));
+
     private PolicyClient() {
     }
 
     public static RequestSpecification spec() {
         return given().spec(new RequestSpecBuilder()
                 .setBaseUri(ApiEnvironment.baseUrl())
+                .setConfig(CONFIG)
                 .setContentType(ContentType.JSON)
                 .setAccept(ContentType.JSON)
                 .addFilter(new AllureRestAssured()) // adjunta request/response al reporte
