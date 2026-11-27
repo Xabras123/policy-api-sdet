@@ -1,0 +1,18 @@
+# LocalStack para desarrollo manual: `docker compose up -d` y luego tflocal en infra/envs/local.
+services:
+  localstack:
+    image: localstack/localstack:4.0.3
+    container_name: policy-api-localstack
+    ports:
+      - "4566:4566"
+    environment:
+      SERVICES: dynamodb,lambda,apigateway,iam,logs,sts,cloudwatch,kms # kms: cifrado SSE de la tabla
+      # Java tarda más en el primer arranque; evita timeouts en el cold start local
+      LAMBDA_RUNTIME_ENVIRONMENT_TIMEOUT: "60"
+    volumes:
+      # La Lambda corre en un contenedor hermano: LocalStack necesita el socket de Docker
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:4566/_localstack/health"]
+      interval: 5s
+      retries: 20

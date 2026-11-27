@@ -2,8 +2,8 @@ package dev.sdet.policy.handler;
 
 import com.amazonaws.services.lambda.runtime.Context;
 import com.amazonaws.services.lambda.runtime.RequestHandler;
-import com.amazonaws.services.lambda.runtime.events.APIGatewayV2HTTPEvent;
-import com.amazonaws.services.lambda.runtime.events.APIGatewayV2HTTPResponse;
+import com.amazonaws.services.lambda.runtime.events.APIGatewayProxyRequestEvent;
+import com.amazonaws.services.lambda.runtime.events.APIGatewayProxyResponseEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.sdet.policy.config.AppDependencies;
@@ -11,6 +11,7 @@ import dev.sdet.policy.model.PolicyRequest;
 import dev.sdet.policy.service.PolicyNotFoundException;
 import dev.sdet.policy.service.PolicyService;
 import dev.sdet.policy.validation.ValidationException;
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,8 +19,11 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Una sola Lambda con router interno para /policies y /policies/{id}. */
-public class PolicyHandler implements RequestHandler<APIGatewayV2HTTPEvent, APIGatewayV2HTTPResponse> {
+/**
+ * Una sola Lambda con router interno para /policies y /policies/{id}, detrás de API Gateway REST (v1)
+ * con integración proxy. Se usa v1 porque LocalStack Community no soporta HTTP API (v2): paridad local/AWS.
+ */
+public class PolicyHandler implements RequestHandler<APIGatewayProxyRequestEvent, APIGatewayProxyResponseEvent> {
 
     private static final Pattern COLLECTION = Pattern.compile("^/policies/?$");
     private static final Pattern ITEM = Pattern.compile("^/policies/([^/]+)/?$");
@@ -38,10 +42,10 @@ public class PolicyHandler implements RequestHandler<APIGatewayV2HTTPEvent, APIG
     }
 
     @Override
-    public APIGatewayV2HTTPResponse handleRequest(APIGatewayV2HTTPEvent event, Context context) {
+    public APIGatewayProxyResponseEvent handleRequest(APIGatewayProxyRequestEvent event, Context context) {
         try {
-            String method = event.getRequestContext().getHttp().getMethod();
-            String path = event.getRawPath() == null ? "" : event.getRawPath();
+            String method = event.getHttpMethod() == null ? "" : event.getHttpMethod();
+            String path = event.getPath() == null ? "" : event.getPath();
 
             if (COLLECTION.matcher(path).matches()) {
                 return switch (method) {
@@ -58,7 +62,7 @@ public class PolicyHandler implements RequestHandler<APIGatewayV2HTTPEvent, APIG
                     case "PUT" -> json(200, service.update(id, parseBody(event)));
                     case "DELETE" -> {
                         service.delete(id);
-                        yield APIGatewayV2HTTPResponse.builder().withStatusCode(204).build();
+                        yield new APIGatewayProxyResponseEvent().withStatusCode(204);
                     }
                     default -> methodNotAllowed();
                 };
@@ -78,13 +82,13 @@ public class PolicyHandler implements RequestHandler<APIGatewayV2HTTPEvent, APIG
         }
     }
 
-    private PolicyRequest parseBody(APIGatewayV2HTTPEvent event) {
+    private PolicyRequest parseBody(APIGatewayProxyRequestEvent event) {
         String body = event.getBody();
         if (body == null || body.isBlank()) {
             throw new ValidationException(List.of("body: must not be empty"));
         }
-        if (event.getIsBase64Encoded()) {
-            body = new String(Base64.getDecoder().decode(body));
+        if (Boolean.TRUE.equals(event.getIsBase64Encoded())) {
+            body = new String(Base64.getDecoder().decode(body), StandardCharsets.UTF_8);
         }
         try {
             return mapper.readValue(body, PolicyRequest.class);
@@ -93,26 +97,25 @@ public class PolicyHandler implements RequestHandler<APIGatewayV2HTTPEvent, APIG
         }
     }
 
-    private APIGatewayV2HTTPResponse json(int status, Object payload) {
+    private APIGatewayProxyResponseEvent json(int status, Object payload) {
         try {
-            return APIGatewayV2HTTPResponse.builder()
+            return new APIGatewayProxyResponseEvent()
                     .withStatusCode(status)
                     .withHeaders(JSON_HEADERS)
-                    .withBody(mapper.writeValueAsString(payload))
-                    .build();
+                    .withBody(mapper.writeValueAsString(payload));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Could not serialize response", e);
         }
     }
 
-    private APIGatewayV2HTTPResponse error(int status, String message, List<String> details) {
+    private APIGatewayProxyResponseEvent error(int status, String message, List<String> details) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("error", message);
         body.put("details", details);
         return json(status, body);
     }
 
-    private APIGatewayV2HTTPResponse methodNotAllowed() {
+    private APIGatewayProxyResponseEvent methodNotAllowed() {
         return error(405, "Method not allowed", List.of());
     }
 

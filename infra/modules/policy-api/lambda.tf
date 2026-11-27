@@ -1,0 +1,37 @@
+resource "aws_cloudwatch_log_group" "lambda" {
+  name              = "/aws/lambda/${var.name_prefix}-handler"
+  retention_in_days = var.log_retention_days
+  tags              = local.tags
+}
+
+resource "aws_lambda_function" "handler" {
+  function_name = "${var.name_prefix}-handler"
+  role          = aws_iam_role.lambda.arn
+  runtime       = "java21"
+  architectures = ["arm64"] # Graviton: ~20% más barato por GB-s
+  handler       = "dev.sdet.policy.handler.PolicyHandler::handleRequest"
+
+  filename         = var.lambda_jar_path
+  source_code_hash = filebase64sha256(var.lambda_jar_path)
+
+  memory_size                    = var.lambda_memory_mb
+  timeout                        = var.lambda_timeout_s
+  reserved_concurrent_executions = var.reserved_concurrency
+
+  environment {
+    variables = {
+      TABLE_NAME = aws_dynamodb_table.policies.name
+      # Arranque más rápido: compilación C1 únicamente, suficiente para invocaciones cortas
+      JAVA_TOOL_OPTIONS = "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
+    }
+  }
+
+  tracing_config {
+    mode = var.enable_tracing ? "Active" : "PassThrough"
+  }
+
+  tags = local.tags
+
+  # El log group debe existir antes para que la Lambda no lo cree sin retención
+  depends_on = [aws_cloudwatch_log_group.lambda, aws_iam_role_policy.lambda]
+}

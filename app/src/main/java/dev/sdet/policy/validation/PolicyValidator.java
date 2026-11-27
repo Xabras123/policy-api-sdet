@@ -1,5 +1,6 @@
 package dev.sdet.policy.validation;
 
+import dev.sdet.policy.model.Policy;
 import dev.sdet.policy.model.PolicyRequest;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -9,7 +10,7 @@ import java.util.List;
 public class PolicyValidator {
 
     static final int HOLDER_NAME_MAX = 100;
-    static final int PREMIUM_MAX_SCALE = 2;
+    static final int PREMIUM_MAX_SCALE = Policy.PREMIUM_SCALE;
 
     public void validate(PolicyRequest request) {
         List<String> errors = new ArrayList<>();

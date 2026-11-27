@@ -3,7 +3,7 @@
 API REST serverless para el CRUD de pólizas de seguro, construida como proyecto de portafolio **SDET (Java + AWS)**.
 
 ```
-Cliente ──► API Gateway (HTTP API) ──► Lambda (Java 21) ──► DynamoDB
+Cliente ──► API Gateway (REST, proxy) ──► Lambda (Java 21, arm64) ──► DynamoDB
 ```
 
 ## Módulos
@@ -19,7 +19,7 @@ Cliente ──► API Gateway (HTTP API) ──► Lambda (Java 21) ──► Dy
 
 - JDK 21, Maven 3.9+
 - Docker (para LocalStack y Testcontainers)
-- Terraform 1.6+ (los pasos de infra)
+- Terraform 1.6+ y `tflocal` (`pip install terraform-local`) para el entorno local
 
 ## Build y pruebas
 
@@ -28,12 +28,25 @@ mvn -B test      # solo unitarias (rápido, sin Docker)
 mvn -B verify    # unitarias + integración (*IT) con LocalStack vía Testcontainers; requiere Docker
 ```
 
+## Correr el stack completo en LocalStack
+
+```bash
+mvn -B -pl app package -DskipTests
+docker compose up -d --wait
+cd infra/envs/local && tflocal init && tflocal apply -auto-approve
+curl "$(terraform output -raw base_url)/policies"
+tflocal destroy -auto-approve && cd ../../.. && docker compose down -v
+```
+
+> Se usa API Gateway **REST (v1)** y no HTTP API (v2) porque LocalStack Community no implementa v2:
+> mismo gateway en local y en AWS, así lo que se prueba es lo que se despliega.
+
 ## Estado
 
 - [x] Paso 1: esqueleto multi-módulo
 - [x] Paso 2: dominio y pruebas unitarias
 - [x] Paso 3: repositorio DynamoDB e integración con LocalStack
-- [ ] Paso 4: Terraform
+- [x] Paso 4: Terraform
 - [ ] Paso 5: pruebas de API
 - [ ] Paso 6: CI con Allure
 - [ ] Paso 7: entorno efímero en AWS

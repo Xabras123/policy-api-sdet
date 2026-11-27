@@ -21,3 +21,6 @@ allure-report/
 # LocalStack
 .localstack/
 volume/
+
+# Los módulos no fijan versiones de provider; el lock file se versiona solo en infra/envs/*
+infra/modules/**/.terraform.lock.hcl

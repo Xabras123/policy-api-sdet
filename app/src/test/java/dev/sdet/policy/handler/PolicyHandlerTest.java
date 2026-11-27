@@ -9,8 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.amazonaws.services.lambda.runtime.events.APIGatewayV2HTTPEvent;
-import com.amazonaws.services.lambda.runtime.events.APIGatewayV2HTTPResponse;
+import com.amazonaws.services.lambda.runtime.events.APIGatewayProxyRequestEvent;
+import com.amazonaws.services.lambda.runtime.events.APIGatewayProxyResponseEvent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.sdet.policy.model.PolicyRequest;
@@ -58,7 +58,7 @@ class PolicyHandlerTest {
         void postCreatesPolicyAndReturns201() throws Exception {
             when(service.create(any())).thenReturn(existingPolicy("p1"));
 
-            APIGatewayV2HTTPResponse res = handler.handleRequest(event("POST", "/policies", VALID_BODY), null);
+            APIGatewayProxyResponseEvent res = handler.handleRequest(event("POST", "/policies", VALID_BODY), null);
 
             assertThat(res.getStatusCode()).isEqualTo(201);
             assertThat(res.getHeaders()).containsEntry("Content-Type", "application/json");
@@ -83,7 +83,7 @@ class PolicyHandlerTest {
         @Test
         void decodesBase64Body() {
             when(service.create(any())).thenReturn(existingPolicy("p1"));
-            APIGatewayV2HTTPEvent e = event("POST", "/policies",
+            APIGatewayProxyRequestEvent e = event("POST", "/policies",
                     Base64.getEncoder().encodeToString(VALID_BODY.getBytes(StandardCharsets.UTF_8)));
             e.setIsBase64Encoded(true);
 
@@ -94,7 +94,7 @@ class PolicyHandlerTest {
         void getListReturns200WithArray() throws Exception {
             when(service.list()).thenReturn(List.of(existingPolicy("a"), existingPolicy("b")));
 
-            APIGatewayV2HTTPResponse res = handler.handleRequest(event("GET", "/policies", null), null);
+            APIGatewayProxyResponseEvent res = handler.handleRequest(event("GET", "/policies", null), null);
 
             assertThat(res.getStatusCode()).isEqualTo(200);
             assertThat(json.readTree(res.getBody())).hasSize(2);
@@ -118,7 +118,7 @@ class PolicyHandlerTest {
 
         @Test
         void deleteReturns204WithoutBody() {
-            APIGatewayV2HTTPResponse res = handler.handleRequest(event("DELETE", "/policies/p1", null), null);
+            APIGatewayProxyResponseEvent res = handler.handleRequest(event("DELETE", "/policies/p1", null), null);
 
             assertThat(res.getStatusCode()).isEqualTo(204);
             assertThat(res.getBody()).isNull();
@@ -141,7 +141,7 @@ class PolicyHandlerTest {
         void validationErrorReturns400WithDetails() throws Exception {
             when(service.create(any())).thenThrow(new ValidationException(List.of("premium: must not be null")));
 
-            APIGatewayV2HTTPResponse res = handler.handleRequest(event("POST", "/policies", VALID_BODY), null);
+            APIGatewayProxyResponseEvent res = handler.handleRequest(event("POST", "/policies", VALID_BODY), null);
 
             assertThat(res.getStatusCode()).isEqualTo(400);
             JsonNode body = json.readTree(res.getBody());
@@ -158,7 +158,7 @@ class PolicyHandlerTest {
                 "wrong type           | {\"premium\":\"abc\"}"
         })
         void malformedBodyReturns400WithoutCallingService(String description, String body) throws Exception {
-            APIGatewayV2HTTPResponse res = handler.handleRequest(event("POST", "/policies", body), null);
+            APIGatewayProxyResponseEvent res = handler.handleRequest(event("POST", "/policies", body), null);
 
             assertThat(res.getStatusCode()).isEqualTo(400);
             assertThat(json.readTree(res.getBody()).get("error").asText()).isEqualTo("Malformed request body");
@@ -167,7 +167,7 @@ class PolicyHandlerTest {
 
         @Test
         void emptyBodyReturns400() {
-            APIGatewayV2HTTPResponse res = handler.handleRequest(event("POST", "/policies", "  "), null);
+            APIGatewayProxyResponseEvent res = handler.handleRequest(event("POST", "/policies", "  "), null);
 
             assertThat(res.getStatusCode()).isEqualTo(400);
             verifyNoInteractions(service);
@@ -206,20 +206,14 @@ class PolicyHandlerTest {
         void unexpectedErrorReturns500WithoutLeakingDetails() throws Exception {
             when(service.list()).thenThrow(new IllegalStateException("db password=secret"));
 
-            APIGatewayV2HTTPResponse res = handler.handleRequest(event("GET", "/policies", null), null);
+            APIGatewayProxyResponseEvent res = handler.handleRequest(event("GET", "/policies", null), null);
 
             assertThat(res.getStatusCode()).isEqualTo(500);
             assertThat(res.getBody()).doesNotContain("secret");
         }
     }
 
-    private static APIGatewayV2HTTPEvent event(String method, String path, String body) {
-        return APIGatewayV2HTTPEvent.builder()
-                .withRawPath(path)
-                .withBody(body)
-                .withRequestContext(APIGatewayV2HTTPEvent.RequestContext.builder()
-                        .withHttp(APIGatewayV2HTTPEvent.RequestContext.Http.builder().withMethod(method).build())
-                        .build())
-                .build();
+    private static APIGatewayProxyRequestEvent event(String method, String path, String body) {
+        return new APIGatewayProxyRequestEvent().withHttpMethod(method).withPath(path).withBody(body);
     }
 }

@@ -1,0 +1,37 @@
+# Entorno local sobre LocalStack. Se ejecuta con `tflocal`, que inyecta los endpoints
+# de LocalStack en el provider: este archivo es idéntico a lo que iría contra AWS.
+terraform {
+  required_version = ">= 1.6"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.80"
+    }
+  }
+}
+
+provider "aws" {
+  region = "us-east-1"
+}
+
+module "policy_api" {
+  source = "../../modules/policy-api"
+
+  name_prefix     = "policy-api-local"
+  lambda_jar_path = "${path.root}/../../../app/target/policy-lambda.jar"
+
+  # Ajustes solo para LocalStack: X-Ray y logs de acceso no aportan en local
+  enable_tracing         = false
+  enable_access_logs     = false
+  point_in_time_recovery = false
+}
+
+output "base_url" {
+  description = "URL base para RestAssured contra LocalStack."
+  value       = "http://localhost:4566/restapis/${module.policy_api.rest_api_id}/${module.policy_api.stage_name}/_user_request_"
+}
+
+output "table_name" {
+  value = module.policy_api.table_name
+}

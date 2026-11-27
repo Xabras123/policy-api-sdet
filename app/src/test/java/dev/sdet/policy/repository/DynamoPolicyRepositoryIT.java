@@ -66,6 +66,15 @@ class DynamoPolicyRepositoryIT {
         assertThat(repository.findById("p1")).contains(original);
     }
 
+    /** Regresión: DynamoDB devuelve 1200.5; el contrato de la API exige 1200.50 en todas las respuestas. */
+    @Test
+    void premiumKeepsTwoDecimalsAfterRoundTrip() {
+        repository.save(existingPolicy("p1"));
+
+        assertThat(repository.findById("p1")).get()
+                .extracting(p -> p.premium().toPlainString()).isEqualTo("1200.50");
+    }
+
     @Test
     void findByIdReturnsEmptyWhenMissing() {
         assertThat(repository.findById("missing")).isEmpty();

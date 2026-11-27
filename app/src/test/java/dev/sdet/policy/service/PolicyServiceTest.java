@@ -57,6 +57,17 @@ class PolicyServiceTest {
     }
 
     @Test
+    void createNormalizesPremiumToTwoDecimals() {
+        when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        PolicyRequest v = validRequest();
+
+        Policy created = service.create(new PolicyRequest(v.holderName(), v.type(), new java.math.BigDecimal("15"),
+                v.startDate(), v.endDate(), null));
+
+        assertThat(created.premium()).hasToString("15.00");
+    }
+
+    @Test
     void createTrimsHolderName() {
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         PolicyRequest v = validRequest();
