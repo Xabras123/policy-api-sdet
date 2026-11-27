@@ -20,7 +20,8 @@ env:
   CHECKOV_VERSION: "3.4.11"
   TFLOCAL_VERSION: "0.27.0"
   ALLURE_VERSION: "2.46.2"
-  ALLURE_SHA256: "83021e2c02e9a3487df249ef7bbf51c1b9f23b722bd288c6d1785609303e0df8"
+  # SHA-256 publicado por Maven Central para allure-commandline-${ALLURE_VERSION}.zip
+  ALLURE_SHA256: "43da085ce226c239c886d2818e4eec7be2a9a09ac0f3f42a6b092cdb27be696e"
   # Maven 3.9+ lee MAVEN_ARGS automáticamente en cada `mvn`
   MAVEN_ARGS: "-B -ntp"
 
@@ -103,14 +104,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: python .github/scripts/test-summary.py >> "$GITHUB_STEP_SUMMARY"
 
-      # Instalado con checksum fijado: no se ejecuta un binario descargado sin verificar
+      # Desde Maven Central (más estable que GitHub Releases desde los runners), con reintentos,
+      # timeouts acotados y checksum fijado: no se ejecuta un binario descargado sin verificar
       - name: Generar reporte Allure
         if: ${{ !cancelled() }}
         run: |
-          curl -sSfL -o allure.tgz \
-            "https://github.com/allure-framework/allure2/releases/download/${ALLURE_VERSION}/allure-${ALLURE_VERSION}.tgz"
-          echo "${ALLURE_SHA256}  allure.tgz" | sha256sum --check --strict
-          tar -xzf allure.tgz
+          curl -sSfL --retry 4 --retry-all-errors --connect-timeout 20 --max-time 180 -o allure.zip \
+            "https://repo.maven.apache.org/maven2/io/qameta/allure/allure-commandline/${ALLURE_VERSION}/allure-commandline-${ALLURE_VERSION}.zip"
+          echo "${ALLURE_SHA256}  allure.zip" | sha256sum --check --strict
+          unzip -q allure.zip
           "./allure-${ALLURE_VERSION}/bin/allure" generate --single-file --clean -o allure-report \
             app/target/allure-results api-tests/target/allure-results
 
