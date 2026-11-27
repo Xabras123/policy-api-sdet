@@ -11,6 +11,12 @@ terraform {
   }
 }
 
+variable "localstack_url" {
+  description = "URL de LocalStack; las pruebas de API la pasan con el puerto dinámico de Testcontainers."
+  type        = string
+  default     = "http://localhost:4566"
+}
+
 provider "aws" {
   region = "us-east-1"
 }
@@ -29,7 +35,7 @@ module "policy_api" {
 
 output "base_url" {
   description = "URL base para RestAssured contra LocalStack."
-  value       = "http://localhost:4566/restapis/${module.policy_api.rest_api_id}/${module.policy_api.stage_name}/_user_request_"
+  value       = "${var.localstack_url}/restapis/${module.policy_api.rest_api_id}/${module.policy_api.stage_name}/_user_request_"
 }
 
 output "table_name" {

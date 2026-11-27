@@ -62,6 +62,8 @@
         <configuration>
           <systemPropertyVariables>
             <allure.results.directory>${project.build.directory}/allure-results</allure.results.directory>
+            <repo.root>${maven.multiModuleProjectDirectory}</repo.root>
+            <localstack.image>${localstack.image}</localstack.image>
           </systemPropertyVariables>
         </configuration>
       </plugin>

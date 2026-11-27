@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["policyId", "holderName", "type", "premium", "startDate", "endDate", "status", "createdAt", "updatedAt"],
+  "properties": {
+    "policyId":   { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "holderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "type":       { "enum": ["AUTO", "HOME", "LIFE"] },
+    "premium":    { "type": "number", "minimum": 0, "exclusiveMinimum": true },
+    "startDate":  { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "endDate":    { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "status":     { "enum": ["ACTIVE", "CANCELLED", "EXPIRED"] },
+    "createdAt":  { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$" },
+    "updatedAt":  { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$" }
+  }
+}

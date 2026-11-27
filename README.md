@@ -24,9 +24,20 @@ Cliente ──► API Gateway (REST, proxy) ──► Lambda (Java 21, arm64) �
 ## Build y pruebas
 
 ```bash
-mvn -B test      # solo unitarias (rápido, sin Docker)
-mvn -B verify    # unitarias + integración (*IT) con LocalStack vía Testcontainers; requiere Docker
+mvn -B test -pl app                  # solo unitarias (rápido, sin Docker)
+mvn -B verify                        # todo: unitarias + integración + API (requiere Docker y tflocal)
+API_BASE_URL=https://... mvn -B test -pl api-tests   # pruebas de API contra un entorno ya desplegado
 ```
+
+### Cómo funcionan las pruebas de API
+
+- Sin `API_BASE_URL`, una extensión JUnit (`@ApiTest`) levanta LocalStack con Testcontainers **una vez por
+  ejecución** y despliega el Terraform real de `infra/envs/local` con `tflocal` (en un workspace propio).
+  Así se prueba también la infraestructura, no un mock de ella.
+- Con `API_BASE_URL`, la misma suite corre contra cualquier entorno (p. ej. el efímero en AWS).
+- Cubren CRUD positivo, negativos (400 de negocio y de body mal formado, 404, 405) y contrato
+  (JSON Schema estricto con `additionalProperties: false`, headers y SLA de latencia en caliente).
+- Los datos son únicos por prueba y nunca se asume que la tabla está vacía.
 
 ## Correr el stack completo en LocalStack
 
@@ -47,6 +58,6 @@ tflocal destroy -auto-approve && cd ../../.. && docker compose down -v
 - [x] Paso 2: dominio y pruebas unitarias
 - [x] Paso 3: repositorio DynamoDB e integración con LocalStack
 - [x] Paso 4: Terraform
-- [ ] Paso 5: pruebas de API
+- [x] Paso 5: pruebas de API
 - [ ] Paso 6: CI con Allure
 - [ ] Paso 7: entorno efímero en AWS

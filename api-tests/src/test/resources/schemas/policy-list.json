@@ -1,0 +1,6 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "PolicyList",
+  "type": "array",
+  "items": { "$ref": "resource:/schemas/policy.json" }
+}
